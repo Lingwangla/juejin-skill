@@ -371,15 +371,39 @@ export class ArticlePublisher {
   }
 }
 
+function stripFrontMatter(raw) {
+  const lines = raw.split(/\r?\n/);
+  if (lines[0]?.trim() !== "---") {
+    return { frontMatterTitle: "", body: raw };
+  }
+  const endIdx = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
+  if (endIdx < 0) {
+    return { frontMatterTitle: "", body: raw };
+  }
+  let frontMatterTitle = "";
+  for (const line of lines.slice(1, endIdx)) {
+    const match = line.match(/^\s*title\s*:\s*(.+?)\s*$/);
+    if (match) {
+      frontMatterTitle = match[1].replace(/^['"]|['"]$/g, "").trim();
+      break;
+    }
+  }
+  return {
+    frontMatterTitle,
+    body: lines.slice(endIdx + 1).join("\n").trim()
+  };
+}
+
 export async function readMarkdownFile(filePath, explicitTitle = "") {
   const raw = await fs.readFile(filePath, "utf8");
-  const lines = raw.split(/\r?\n/);
+  const { frontMatterTitle, body } = stripFrontMatter(raw);
+  const lines = body.split(/\r?\n/);
   const headingIndex = lines.findIndex((line) => /^#\s+/.test(line.trim()));
   const headingTitle = headingIndex >= 0 ? lines[headingIndex].replace(/^#\s+/, "").trim() : "";
-  const content = headingIndex >= 0 ? lines.slice(headingIndex + 1).join("\n").trim() || raw : raw;
+  const content = headingIndex >= 0 ? lines.slice(headingIndex + 1).join("\n").trim() || body : body;
 
   return {
-    title: explicitTitle || headingTitle,
+    title: explicitTitle || headingTitle || frontMatterTitle,
     content
   };
 }
